@@ -575,6 +575,27 @@ export function subagentExtensionPaths(
 		});
 }
 
+/**
+ * Session manager for a subagent, threaded under its parent session.
+ *
+ * File-backed parent: persist the child (so its transcript is queryable later)
+ * NEXT TO the parent session file. SessionManager.create(cwd) alone ignores the
+ * parent's configured sessionDir (e.g. a project-local .pi/settings.json
+ * sessionDir for private repos) and would leak subagent transcripts into the
+ * global ~/.pi/agent/sessions/.
+ *
+ * No parent file (`--no-session` / in-memory parent): the user opted out of
+ * persistence, so the child stays in memory too rather than silently landing
+ * in the global sessions dir.
+ */
+export function createSubagentSessionManager(cwd: string, parentSessionFile: string | undefined): SessionManager {
+	if (!parentSessionFile) return SessionManager.inMemory(cwd);
+	const sessionManager = SessionManager.create(cwd, path.dirname(parentSessionFile));
+	// Mirrors AgentSessionRuntime.newSession.
+	sessionManager.newSession({ parentSession: parentSessionFile });
+	return sessionManager;
+}
+
 export interface SettleController {
 	/** Feed a session event (only type/willRetry are inspected). */
 	onEvent(event: { type?: string; willRetry?: boolean }): void;
@@ -860,19 +881,7 @@ export async function runSubagent(opts: RunSubagentOptions): Promise<SingleResul
 		});
 		await resourceLoader.reload();
 
-		// Persisted (not in-memory) so the subagent transcript is queryable later.
-		// Thread it under the parent session (mirrors AgentSessionRuntime.newSession).
-		// Store it NEXT TO the parent session file: SessionManager.create(cwd) alone
-		// ignores the parent's configured sessionDir (e.g. a project-local
-		// .pi/settings.json sessionDir for private repos) and would leak subagent
-		// transcripts into the global ~/.pi/agent/sessions/.
-		const sessionManager = SessionManager.create(
-			cwd,
-			parentSessionFile ? path.dirname(parentSessionFile) : undefined,
-		);
-		if (parentSessionFile) {
-			sessionManager.newSession({ parentSession: parentSessionFile });
-		}
+		const sessionManager = createSubagentSessionManager(cwd, parentSessionFile);
 
 		const created = await createAgentSession({
 			cwd,
