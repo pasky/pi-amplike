@@ -48,7 +48,7 @@ export default function (pi: ExtensionAPI) {
 		name: "subagent",
 		label: "Subagent",
 		description: [
-			"Run isolated subagents with built-in tools (read, write, edit, bash) plus codemode and the configured MCP servers.",
+			"Run isolated subagents with built-in tools (read, write, edit, bash) plus codemode, tool search and MCP servers when this session has them.",
 			"Subagents have two benefits - quickly perform parallel tasks, and save space in your context window.",
 			"Subagents are suitable for independent, well-defined, context-hungry, short-output subtasks that don't need back-and-forth with the user, such as research or refactoring.",
 			"The downside is they are non-interactive for the user and output tokens are expensive; therefore, use them ONLY when explicitly asked or when your verbalized thinking confirms MAJOR benefits in the current situation).",

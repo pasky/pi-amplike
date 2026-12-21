@@ -115,7 +115,7 @@ session_query("/path/to/session.jsonl", "What approach was chosen?")
 
 Ask your agent to "use subagents to ..." whenever you know you have a context-hungry task ahead that you would like to run isolated from the main context window.
 
-Subagents have pi's built-in tools, plus codemode, tool search and your MCP servers when the main session has them (project-level servers only when the project is trusted).
+Subagents have pi's built-in tools, plus codemode, tool search and your MCP servers when the main session has them (project-level servers only when the project is trusted). Per-run tool filters (`--tools`, `--exclude-tools`) are not passed on; `--no-mcp` is.
 
 Other than that, they run their own `AgentSession` with **no extensions loaded** — extensions keep module-level state and register on a shared runtime, so binding the whole set inside a second in-process session corrupts the parent's. If you have an extension that *configures* a session (the typical case: picking the system prompt for the model's provider), opt it in explicitly in `~/.pi/agent/amplike.json`:
 
