@@ -21,6 +21,7 @@ import {
 	formatAgentBadge,
 	mapWithConcurrency,
 	renderResults,
+	inheritedBuiltinExtensions,
 	runSubagent,
 } from "./lib/subagent-core.js";
 
@@ -131,6 +132,7 @@ export default function (pi: ExtensionAPI) {
 					agentBadge,
 					parentSessionFile: ctx.sessionManager?.getSessionFile(),
 					projectTrusted: ctx.isProjectTrusted(),
+					builtinExtensions: inheritedBuiltinExtensions(pi),
 					signal,
 					onProgress: (r) => {
 						allResults[index] = r;

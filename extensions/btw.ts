@@ -30,6 +30,7 @@ import {
 	formatUsage,
 	btwTaskPreview,
 	renderProgressPlainLines,
+	inheritedBuiltinExtensions,
 	runSubagent,
 } from "./lib/subagent-core.js";
 
@@ -212,6 +213,7 @@ export default function (pi: ExtensionAPI) {
 				agentBadge,
 				parentSessionFile: ctx.sessionManager?.getSessionFile(),
 				projectTrusted: ctx.isProjectTrusted(),
+				builtinExtensions: inheritedBuiltinExtensions(pi),
 				// no abort signal — runs to completion
 				onProgress: (progressResult) => {
 					// Update widget with live tool call feed

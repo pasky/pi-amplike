@@ -10,6 +10,7 @@ import {
 	createBashToolDefinition,
 	createCodemodeExtension,
 	createMcpExtension,
+	createToolSearchExtension,
 	DefaultResourceLoader,
 	getMarkdownTheme,
 	SessionManager,
@@ -17,7 +18,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import { loadAmplikeSettings, resolveAgentDir, resolveBashAction } from "./permissions-core.js";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionFactory, InlineExtension, Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, MarkdownTheme } from "@earendil-works/pi-tui";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 
@@ -577,25 +578,29 @@ export function subagentExtensionPaths(
 		});
 }
 
+const BUILTIN_EXTENSIONS: Record<string, () => ExtensionFactory> = {
+	"builtin:codemode": createCodemodeExtension,
+	"builtin:tool-search": createToolSearchExtension,
+	"builtin:mcp": createMcpExtension,
+};
+
 /**
- * pi's own codemode and MCP support for a subagent session. The CLI loads these as built-in
- * extensions, but SDK sessions (which subagents are) start without them. Unlike arbitrary
- * extensions they are safe to load by default: all their state lives inside the factory call, and
- * each subagent makes its own.
+ * pi's codemode, tool search and MCP extensions, as far as the parent session has them loaded.
  *
- * Which servers and tools a subagent then has follows the same config as a main session: mcp.json,
- * and codemode when a server needs it or `defaultTools` names it. An extension disabled for the
- * main session (`-builtin:<name>` in the `extensions` setting, as `pi config` writes it, or
- * `--no-mcp`) stays off here too. `replaceable`: an opted-in extension registering the same tool
- * or command wins, as in pi.
+ * The CLI loads these as built-in extensions, but SDK sessions (which subagents are) start without
+ * them. Unlike arbitrary extensions they are safe to load by default: all their state lives inside
+ * the factory call, and each subagent makes its own.
+ *
+ * What the parent has registered is asked for instead of being derived from settings, since many
+ * things decide it: `-builtin:mcp` and patterns in global and project settings, `--no-mcp`,
+ * `--no-extensions`, or a third-party extension replacing a built-in one.
  */
-export function subagentBuiltinExtensions(extensionSettings: string[], argv: string[] = process.argv) {
-	return [
-		{ name: "codemode", factory: createCodemodeExtension(), replaceable: true },
-		{ name: "mcp", factory: createMcpExtension(), replaceable: true },
-	].filter(
-		({ name }) => !extensionSettings.includes(`-builtin:${name}`) && !(name === "mcp" && argv.includes("--no-mcp")),
-	);
+export function inheritedBuiltinExtensions(pi: Pick<ExtensionAPI, "getAllTools" | "getCommands">): InlineExtension[] {
+	const loaded = new Set([...pi.getAllTools(), ...pi.getCommands()].map((item) => item.sourceInfo?.path));
+	return Object.entries(BUILTIN_EXTENSIONS)
+		.filter(([path]) => loaded.has(path))
+		// `replaceable`: an opted-in extension registering the same tool or command wins, as in pi.
+		.map(([path, create]) => ({ name: path.slice("builtin:".length), factory: create(), replaceable: true }));
 }
 
 /**
@@ -733,6 +738,8 @@ export interface RunSubagentOptions {
 	 * settings and `.pi/mcp.json` (which can start commands) are ignored.
 	 */
 	projectTrusted?: boolean;
+	/** `inheritedBuiltinExtensions(pi)` of the parent, made anew for each subagent. Default: none. */
+	builtinExtensions?: InlineExtension[];
 
 	/** Optional abort signal. */
 	signal?: AbortSignal;
@@ -828,7 +835,8 @@ export function decideResume(args: {
  * set inside a second in-process session corrupts the PARENT session's extensions
  * (observed: a parent widget callback hitting a stale ctx crashed the host).
  * Running the full extension set safely would require a separate process. pi's own
- * codemode and MCP support are loaded (see subagentBuiltinExtensions). The session is still
+ * codemode, tool search and MCP extensions are loaded when the parent has them (see
+ * inheritedBuiltinExtensions). The session is still
  * persisted, so it stays queryable.
  *
  * The exception is extensions the user explicitly opted in for subagents (see
@@ -843,7 +851,7 @@ export function decideResume(args: {
  * (createGatedBashDefinition) that overrides the built-in.
  */
 export async function runSubagent(opts: RunSubagentOptions): Promise<SingleResult> {
-	const { cwd, modelRegistry, model, thinkingLevel, task, agentBadge, parentSessionFile, projectTrusted, signal, onProgress } = opts;
+	const { cwd, modelRegistry, model, thinkingLevel, task, agentBadge, parentSessionFile, projectTrusted, builtinExtensions, signal, onProgress } = opts;
 
 	const result: SingleResult = {
 		task,
@@ -909,7 +917,7 @@ export async function runSubagent(opts: RunSubagentOptions): Promise<SingleResul
 			// noExtensions this is an allowlist, exactly like pi's own
 			// `--no-extensions --extension <path>`.
 			additionalExtensionPaths: subagentExtensionPaths(loadAmplikeSettings(), agentDir),
-			extensionFactories: subagentBuiltinExtensions(settingsManager.getExtensionPaths()),
+			extensionFactories: builtinExtensions,
 		});
 		await resourceLoader.reload();
 
