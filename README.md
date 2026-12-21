@@ -173,17 +173,14 @@ Notes:
 }
 ```
 
-Subagents load no extensions, and therefore no MCP servers either. To give them the same tools, save this **outside** `~/.pi/agent/extensions/` (which pi auto-discovers), e.g. as `~/.pi/agent/subagent-extensions/web.ts`, and list it in `subagent.extensions` (see [Subagents](#subagents)):
+Subagents load no extensions, and therefore no MCP servers or codemode either. To give them both, save this **outside** `~/.pi/agent/extensions/` (which pi auto-discovers), e.g. as `~/.pi/agent/subagent-extensions/codemode-mcp.ts`, list it in `subagent.extensions` (see [Subagents](#subagents)), and set `"defaultTools": ["+codemode"]` in `settings.json`:
 
 ```ts
-import { createMcpExtension, type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createCodemodeExtension, createMcpExtension, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-export default function (pi: ExtensionAPI) {
-	const { mcpServers } = JSON.parse(readFileSync(join(getAgentDir(), "mcp.json"), "utf-8"));
-	pi.registerMcpServer("radius", mcpServers.radius);
-	return createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) })(pi);
+export default async function (pi: ExtensionAPI) {
+	await createCodemodeExtension()(pi);
+	await createMcpExtension()(pi);
 }
 ```
 
