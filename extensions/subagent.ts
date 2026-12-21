@@ -2,8 +2,8 @@
  * Subagent extension - run isolated subagents over a full AgentSession.
  *
  * Each subagent gets its own persisted, in-process AgentSession (see
- * runSubagent in lib/subagent-core.ts) with the four built-in tools and only the
- * extensions the user opted in via amplike.json `subagent.extensions` (none by
+ * runSubagent in lib/subagent-core.ts) with the four built-in tools, pi's
+ * codemode and MCP support, and only the extensions the user opted in via amplike.json `subagent.extensions` (none by
  * default, for isolation). AgentSession provides context compaction,
  * overflow recovery, and auto-retry. The task text is passed as the sole user
  * message; there is no shared conversation history.
@@ -47,7 +47,7 @@ export default function (pi: ExtensionAPI) {
 		name: "subagent",
 		label: "Subagent",
 		description: [
-			"Run isolated subagents with built-in tools (read, write, edit, bash).",
+			"Run isolated subagents with built-in tools (read, write, edit, bash) plus codemode and the configured MCP servers.",
 			"Subagents have two benefits - quickly perform parallel tasks, and save space in your context window.",
 			"Subagents are suitable for independent, well-defined, context-hungry, short-output subtasks that don't need back-and-forth with the user, such as research or refactoring.",
 			"The downside is they are non-interactive for the user and output tokens are expensive; therefore, use them ONLY when explicitly asked or when your verbalized thinking confirms MAJOR benefits in the current situation).",
@@ -130,6 +130,7 @@ export default function (pi: ExtensionAPI) {
 					task,
 					agentBadge,
 					parentSessionFile: ctx.sessionManager?.getSessionFile(),
+					projectTrusted: ctx.isProjectTrusted(),
 					signal,
 					onProgress: (r) => {
 						allResults[index] = r;

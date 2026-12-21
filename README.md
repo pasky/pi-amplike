@@ -115,7 +115,9 @@ session_query("/path/to/session.jsonl", "What approach was chosen?")
 
 Ask your agent to "use subagents to ..." whenever you know you have a context-hungry task ahead that you would like to run isolated from the main context window.
 
-Subagents run their own `AgentSession` with **no extensions loaded** — extensions keep module-level state and register on a shared runtime, so binding the whole set inside a second in-process session corrupts the parent's. If you have an extension that *configures* a session (the typical case: picking the system prompt for the model's provider), opt it in explicitly in `~/.pi/agent/amplike.json`:
+Subagents have pi's built-in tools, codemode and your MCP servers, following the same `mcp.json` and settings as the main session (project-level ones only when the project is trusted).
+
+Other than that, they run their own `AgentSession` with **no extensions loaded** — extensions keep module-level state and register on a shared runtime, so binding the whole set inside a second in-process session corrupts the parent's. If you have an extension that *configures* a session (the typical case: picking the system prompt for the model's provider), opt it in explicitly in `~/.pi/agent/amplike.json`:
 
 ```json
 {
@@ -173,16 +175,7 @@ Notes:
 }
 ```
 
-Subagents load no extensions, and therefore no MCP servers or codemode either. To give them both, save this **outside** `~/.pi/agent/extensions/` (which pi auto-discovers), e.g. as `~/.pi/agent/subagent-extensions/codemode-mcp.ts`, list it in `subagent.extensions` (see [Subagents](#subagents)), and set `"defaultTools": ["+codemode"]` in `settings.json`:
-
-```ts
-import { createCodemodeExtension, createMcpExtension, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-
-export default async function (pi: ExtensionAPI) {
-	await createCodemodeExtension()(pi);
-	await createMcpExtension()(pi);
-}
-```
+Subagents get them too.
 
 ## Components
 

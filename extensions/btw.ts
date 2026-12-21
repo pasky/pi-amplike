@@ -211,6 +211,7 @@ export default function (pi: ExtensionAPI) {
 				task: taskWithContext,
 				agentBadge,
 				parentSessionFile: ctx.sessionManager?.getSessionFile(),
+				projectTrusted: ctx.isProjectTrusted(),
 				// no abort signal — runs to completion
 				onProgress: (progressResult) => {
 					// Update widget with live tool call feed

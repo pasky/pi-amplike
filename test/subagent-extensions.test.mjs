@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { createJiti } from "@mariozechner/jiti";
 
 const jiti = createJiti(import.meta.url);
-const { subagentExtensionPaths } = await jiti.import("../extensions/lib/subagent-core.ts");
+const { subagentBuiltinExtensions, subagentExtensionPaths } = await jiti.import("../extensions/lib/subagent-core.ts");
 
 let failures = 0;
 const eq = (name, got, want) => {
@@ -43,6 +43,12 @@ eq("~ expanded", paths(["~/ext/foo.ts"]), [join(homedir(), "ext/foo.ts")]);
 eq("bare ~ is the home dir", paths(["~"]), [homedir()]);
 eq("entries are trimmed", paths(["  extensions/foo.ts  "]), [`${AGENT_DIR}/extensions/foo.ts`]);
 eq("order preserved", paths(["b.ts", "a.ts"]), [`${AGENT_DIR}/b.ts`, `${AGENT_DIR}/a.ts`]);
+
+// --- pi's codemode and MCP: on by default, off when the main session has them off ---
+const builtins = (settings, argv = []) => subagentBuiltinExtensions(settings, argv).map((e) => e.name);
+eq("codemode and mcp by default", builtins([]), ["codemode", "mcp"]);
+eq("disabled in settings", builtins(["extensions/x.ts", "-builtin:mcp"]), ["codemode"]);
+eq("--no-mcp", builtins([], ["node", "pi", "--no-mcp"]), ["codemode"]);
 
 console.log(failures === 0 ? "\nAll tests passed" : `\n${failures} test(s) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

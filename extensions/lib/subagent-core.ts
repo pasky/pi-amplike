@@ -8,6 +8,8 @@
 import {
 	createAgentSession,
 	createBashToolDefinition,
+	createCodemodeExtension,
+	createMcpExtension,
 	DefaultResourceLoader,
 	getMarkdownTheme,
 	SessionManager,
@@ -576,6 +578,27 @@ export function subagentExtensionPaths(
 }
 
 /**
+ * pi's own codemode and MCP support for a subagent session. The CLI loads these as built-in
+ * extensions, but SDK sessions (which subagents are) start without them. Unlike arbitrary
+ * extensions they are safe to load by default: all their state lives inside the factory call, and
+ * each subagent makes its own.
+ *
+ * Which servers and tools a subagent then has follows the same config as a main session: mcp.json,
+ * and codemode when a server needs it or `defaultTools` names it. An extension disabled for the
+ * main session (`-builtin:<name>` in the `extensions` setting, as `pi config` writes it, or
+ * `--no-mcp`) stays off here too. `replaceable`: an opted-in extension registering the same tool
+ * or command wins, as in pi.
+ */
+export function subagentBuiltinExtensions(extensionSettings: string[], argv: string[] = process.argv) {
+	return [
+		{ name: "codemode", factory: createCodemodeExtension(), replaceable: true },
+		{ name: "mcp", factory: createMcpExtension(), replaceable: true },
+	].filter(
+		({ name }) => !extensionSettings.includes(`-builtin:${name}`) && !(name === "mcp" && argv.includes("--no-mcp")),
+	);
+}
+
+/**
  * Session manager for a subagent, threaded under its parent session.
  *
  * File-backed parent: persist the child (so its transcript is queryable later)
@@ -705,6 +728,11 @@ export interface RunSubagentOptions {
 	agentBadge?: string;
 	/** Parent session file path, to thread the subagent session under it. */
 	parentSessionFile?: string;
+	/**
+	 * Whether the parent session trusts the project (`ctx.isProjectTrusted()`). Without it, project
+	 * settings and `.pi/mcp.json` (which can start commands) are ignored.
+	 */
+	projectTrusted?: boolean;
 
 	/** Optional abort signal. */
 	signal?: AbortSignal;
@@ -799,8 +827,8 @@ export function decideResume(args: {
  * hold module-level state and register on a shared runtime, so binding the full
  * set inside a second in-process session corrupts the PARENT session's extensions
  * (observed: a parent widget callback hitting a stale ctx crashed the host).
- * Loading none keeps the subagent to the four built-in tools. Running the full
- * extension set safely would require a separate process. The session is still
+ * Running the full extension set safely would require a separate process. pi's own
+ * codemode and MCP support are loaded (see subagentBuiltinExtensions). The session is still
  * persisted, so it stays queryable.
  *
  * The exception is extensions the user explicitly opted in for subagents (see
@@ -815,7 +843,7 @@ export function decideResume(args: {
  * (createGatedBashDefinition) that overrides the built-in.
  */
 export async function runSubagent(opts: RunSubagentOptions): Promise<SingleResult> {
-	const { cwd, modelRegistry, model, thinkingLevel, task, agentBadge, parentSessionFile, signal, onProgress } = opts;
+	const { cwd, modelRegistry, model, thinkingLevel, task, agentBadge, parentSessionFile, projectTrusted, signal, onProgress } = opts;
 
 	const result: SingleResult = {
 		task,
@@ -867,7 +895,10 @@ export async function runSubagent(opts: RunSubagentOptions): Promise<SingleResul
 		| undefined;
 
 	try {
-		const settingsManager = SettingsManager.create(cwd, agentDir);
+		const settingsManager = SettingsManager.create(cwd, agentDir, {
+			// pi defaults to true here; an SDK caller has to say so when the project is not trusted.
+			projectTrusted: projectTrusted ?? false,
+		});
 		const resourceLoader = new DefaultResourceLoader({
 			cwd,
 			agentDir,
@@ -878,6 +909,7 @@ export async function runSubagent(opts: RunSubagentOptions): Promise<SingleResul
 			// noExtensions this is an allowlist, exactly like pi's own
 			// `--no-extensions --extension <path>`.
 			additionalExtensionPaths: subagentExtensionPaths(loadAmplikeSettings(), agentDir),
+			extensionFactories: subagentBuiltinExtensions(settingsManager.getExtensionPaths()),
 		});
 		await resourceLoader.reload();
 
